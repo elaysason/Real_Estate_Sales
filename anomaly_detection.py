@@ -170,11 +170,13 @@ def insert_into_db(data,total_sales):
         with psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT) as conn:
             with conn.cursor() as cursor:
                 sales_rows_affected = 0  # Initialize counter for sales rows
+                processed_records = 0
 
                 for record in data['data']['items']:
-                    if sales_rows_affected >= total_sales:
+                    if processed_records >= total_sales:
                         logging.info(f"Processed required number of records ({total_sales})")
                         break
+                    processed_records += 1
                     neighborhood_exists = False
 
                     # Insert neighborhood or retrieve its ID if it already exists
@@ -303,6 +305,7 @@ def insert_into_db(data,total_sales):
                             city_id
                         ) 
                         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (asset_id, parcel_num, sale_date, amount) DO NOTHING
                     """, (
                         asset_id,
                         record['dealDate'],
@@ -318,7 +321,7 @@ def insert_into_db(data,total_sales):
                     sales_rows_affected += cursor.rowcount
 
                     logging.info(
-                        f"Successfully inserted SALE for asset: {record['assetId']}, amount: {record['dealAmount']}, date: {record['dealDate']}")
+                        f"{'Inserted' if cursor.rowcount else 'Skipped duplicate'} SALE for asset: {record['assetId']}, amount: {record['dealAmount']}, date: {record['dealDate']}")
 
                 # Commit and log total sales rows affected
                 conn.commit()
