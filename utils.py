@@ -70,8 +70,8 @@ def validate_config(test_config):
             raise ValueError(f"JSON format error: Invalid email address in 'receiver_emails': {email}")
 
 
-def restart_driver(driver):
+def restart_driver(driver, link="https://dev.nadlan.gov.il/"):
     logging.info("Restarting driver to maintain connection...")
     driver.quit()
     time.sleep(2)
-    return get_driver()
+    return get_driver(link)

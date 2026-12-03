@@ -195,6 +195,7 @@ def search_website(search_place):
 
 
 def take_govmap_screenshot(address, output_path="govmap_screenshot.png"):
+    driver = None
     try:
         query = quote_plus(address)
         logging.info(f"Generating GovMap screenshot for: {address}")
@@ -206,10 +207,12 @@ def take_govmap_screenshot(address, output_path="govmap_screenshot.png"):
         logging.exception("Failed to take GovMap screenshot.")
         raise
     finally:
-        driver.quit()
+        if driver:
+            driver.quit()
         logging.info("GovMap browser session closed.")
 
 def take_city_renewal_screenshot(address, output_path = "city_renewal_screenshot.png"):
+    driver = None
     try:
         logging.info("Generating CityRenewal screenshot for: {address}")
         driver = get_driver("https://moch.maps.arcgis.com/apps/webappviewer/index.html?id=d6191754d18a4fd29ee2e2ca1d040759")
@@ -230,7 +233,8 @@ def take_city_renewal_screenshot(address, output_path = "city_renewal_screenshot
         logging.exception("Failed to take CityRenewal screenshot.")
         raise
     finally:
-        driver.quit()
+        if driver:
+            driver.quit()
         logging.info("CityRenewal browser session closed.")
 
 

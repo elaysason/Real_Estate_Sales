@@ -14,10 +14,17 @@ import psycopg2
 import io
 from difflib import get_close_matches
 from decouple import config
+import sys
 
 # Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.FileHandler("sales_monitor.log"),
+        logging.StreamHandler(sys.stdout)
+    ]
+)
 DB_HOST = config('DB_HOST')
 DB_NAME = config('DB_NAME')
 DB_USER = config('DB_USER')
@@ -409,7 +416,7 @@ def create_dataset():
     encoding = result['encoding']
     cities = pd.read_csv("C:/Users/User/PycharmProjects/scraping_sales/cities.csv", encoding=encoding)
 
-    driver = get_driver()
+    driver = get_driver("https://dev.nadlan.gov.il/")
     restart_threshold = 10
     with open("./latest_city.txt", 'r') as f:
         latest_index = int(f.read().strip())
@@ -472,14 +479,23 @@ def create_dataset():
                         "base_name": "settlmentID",
                         "fetch_number": str(fetch_number),
                         "type_order": "dealDate_down",
-                        "sk": "eyJhbGciOiJIUzI1NiJ9.eyJkb21haW4iOiJkZXYubmFkbGFuLmdvdi5pbCIsImV4cCI6MTcyOTQxOTY3NH0.nwjNBPOn2xKgtoREu2McVZjPRevomyAedyUrHav2wV4"
+                        "sk": config('NADLAN_API_SK')
                     }
-                    requests_number = int(int(total_deals) / ROWS_PER_REQUEST) + 1
-                    last_sales_number = int(total_deals) % ROWS_PER_REQUEST
+                    requests_number = -(-int(total_deals) // ROWS_PER_REQUEST)
+                    last_sales_number = int(total_deals) % ROWS_PER_REQUEST or ROWS_PER_REQUEST
                     for fetch_number in range(1, requests_number+1):
-                        response = requests.post(url, json=body)
-                        print(f"Status Code: {response.status_code}")
-                        response_data = json.loads(response.text)
+                        body["fetch_number"] = str(fetch_number)
+                        for attempt in range(3):
+                            try:
+                                response = requests.post(url, json=body, timeout=30)
+                                response.raise_for_status()
+                                response_data = response.json()
+                                break
+                            except (requests.RequestException, ValueError) as e:
+                                logging.warning(f"Request failed (attempt {attempt + 1}/3): {e}")
+                                if attempt == 2:
+                                    raise
+                                time.sleep(2 ** attempt)
                         if fetch_number != requests_number:
                             inserted_rows = insert_into_db(response_data,ROWS_PER_REQUEST)
                         else:
@@ -492,6 +508,10 @@ def create_dataset():
                 except (NoSuchElementException, TimeoutException):
                     logging.error("Table or rows not found.")
                     continue
+                except (requests.RequestException, ValueError) as e:
+                    logging.error(f"API fetch failed for {city}: {e}. Stopping; next run resumes from this city.")
+                    driver.quit()
+                    return
 
         write_last_processed_index('./latest_city.txt', index)
 
