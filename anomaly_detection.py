@@ -100,12 +100,31 @@ def detect_floor_number(floor_name):
     return None
 
 
+_conn = None
+
+
+def get_conn():
+    """Return a shared Postgres connection, reconnecting if it is closed or dead."""
+    global _conn
+    if _conn is not None and not _conn.closed:
+        try:
+            with _conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            _conn.rollback()
+            return _conn
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            logging.warning("Postgres connection lost, reconnecting.")
+            _conn.close()
+    _conn = psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT)
+    return _conn
+
+
 def insert_city(city_id, city_name, county_id, council_id):
     """
     Insert a city by ID and name. If a city with the same name already exists, skip the insertion.
     """
     try:
-        with psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT) as conn:
+        with get_conn() as conn:
             with conn.cursor() as cursor:
                 cursor.execute("""
                     INSERT INTO city (id, name, county_id, council_id) 
@@ -130,7 +149,7 @@ def insert_county(county_id, county_name):
     Insert or update a county by ID and name, then return the ID
     """
     try:
-        with psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT) as conn:
+        with get_conn() as conn:
             with conn.cursor() as cursor:
                 cursor.execute("""
                     INSERT INTO county (id, name) 
@@ -150,7 +169,7 @@ def insert_council(council_id, council_name):
     Insert or update a council by ID and name, then return the ID
     """
     try:
-        with psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT) as conn:
+        with get_conn() as conn:
             with conn.cursor() as cursor:
                 cursor.execute("""
                     INSERT INTO council (id, name) 
@@ -167,7 +186,7 @@ def insert_council(council_id, council_name):
 
 def insert_into_db(data,total_sales):
     try:
-        with psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT) as conn:
+        with get_conn() as conn:
             with conn.cursor() as cursor:
                 sales_rows_affected = 0  # Initialize counter for sales rows
                 processed_records = 0
@@ -339,7 +358,7 @@ def batch_insert_into_db(data_batch, batch_size=1000):
     Process data in batches for better performance
     """
     try:
-        with psycopg2.connect(database=DB_NAME, user=DB_USER, password=DB_PASSWORD, host=DB_HOST, port=DB_PORT) as conn:
+        with get_conn() as conn:
             with conn.cursor() as cursor:
                 # Prepare the statements
                 statements = {
